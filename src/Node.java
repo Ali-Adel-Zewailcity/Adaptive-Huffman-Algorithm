@@ -6,6 +6,7 @@ public class Node {
     public char symbol;
     public int count;
     public int nodeNumber;
+    public String code;
     public Node parent;
     public Node left;
     public Node right;
@@ -14,6 +15,7 @@ public class Node {
     public Node() {
         this.left = null;
         this.right = null;
+        this.code = "";
     }
 
     public boolean isLeaf() {
@@ -29,6 +31,7 @@ public class Node {
         this.isNYT = true;
         this.count = 0;
         this.parent = null;
+        this.code = "";
     }
 
     public void setSymbolNode(char symbol, int nodeNumber, Node parentNode) {
@@ -37,12 +40,14 @@ public class Node {
         this.isNYT = false;
         this.count = 1;
         this.parent = parentNode;
+        this.code = "";
     }
 
     public void setNYT(int nodeNumber, Node parentNode) {
         this.nodeNumber = nodeNumber;
         this.isNYT = true;
         this.parent = parentNode;
+        this.code = "";
     }
 
 }

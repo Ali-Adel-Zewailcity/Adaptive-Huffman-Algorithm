@@ -37,6 +37,8 @@ public class HuffmanTree {
         nodes.remove('\0');
         nodes.put('\0', newNyt);
         nodes.put(symbol, symbolNode);
+        newNyt.code = nyt.code + "0";
+        symbolNode.code = nyt.code + "1";
 
         return nyt;
     }
@@ -75,7 +77,7 @@ public class HuffmanTree {
         return null;
     }
 
-    private void updateNodeNumbers() {
+    private void updateNodesNumbers() {
         int number = 101;
         Queue<Node> queue = new LinkedList<>();
         queue.add(root);
@@ -86,6 +88,23 @@ public class HuffmanTree {
                 queue.add(current.right);
             if (current.left != null)
                 queue.add(current.left);
+        }
+    }
+
+    public void updateNodesCodes() {
+        Queue<Node> queue = new LinkedList<>();
+        root.code = "";
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            Node current = queue.poll();
+            if (current.left != null) {
+                current.left.code = current.code + "0";
+                queue.add(current.left);
+            }
+            if (current.right != null) {
+                current.right.code = current.code + "1";
+                queue.add(current.right);
+            }
         }
     }
 
@@ -109,6 +128,23 @@ public class HuffmanTree {
         node1.parent = parent2;
         node2.parent = parent1;
 
-        updateNodeNumbers();
+        updateNodesNumbers();
+    }
+
+    public Node getNodebySymbol(char symbol) {
+        return nodes.get(symbol);
+    }
+
+    public Node getNodebyCode(String code) {
+        Node current = root;
+        for (char bit : code.toCharArray()) {
+            if (current == null)
+                return null;
+            if (bit == '0')
+                current = current.left; // 0 → go left
+            else
+                current = current.right; // 1 → go right
+        }
+        return current;
     }
 }
