@@ -22,7 +22,7 @@ public class HuffmanTree {
         return nodes.containsKey(symbol);
     }
 
-    public Node insert(char symbol) {
+    public void insert(char symbol) {
 
         Node nyt = nodes.get('\0');
         Node newNyt = new Node();
@@ -40,7 +40,38 @@ public class HuffmanTree {
         newNyt.code = nyt.code + "0";
         symbolNode.code = nyt.code + "1";
 
-        return nyt;
+        updateTree(nyt);
+    }
+
+    private void updateNodesNumbers() {
+        int number = 101;
+        Queue<Node> queue = new LinkedList<>();
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            Node current = queue.poll();
+            current.nodeNumber = number--;
+            if (current.right != null)
+                queue.add(current.right);
+            if (current.left != null)
+                queue.add(current.left);
+        }
+    }
+
+    public void updateNodesCodes() {
+        Queue<Node> queue = new LinkedList<>();
+        root.code = "";
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            Node current = queue.poll();
+            if (current.left != null) {
+                current.left.code = current.code + "0";
+                queue.add(current.left);
+            }
+            if (current.right != null) {
+                current.right.code = current.code + "1";
+                queue.add(current.right);
+            }
+        }
     }
 
     private boolean isAncestor(Node ancestor, Node node) {
@@ -77,37 +108,6 @@ public class HuffmanTree {
         return null;
     }
 
-    private void updateNodesNumbers() {
-        int number = 101;
-        Queue<Node> queue = new LinkedList<>();
-        queue.add(root);
-        while (!queue.isEmpty()) {
-            Node current = queue.poll();
-            current.nodeNumber = number--;
-            if (current.right != null)
-                queue.add(current.right);
-            if (current.left != null)
-                queue.add(current.left);
-        }
-    }
-
-    public void updateNodesCodes() {
-        Queue<Node> queue = new LinkedList<>();
-        root.code = "";
-        queue.add(root);
-        while (!queue.isEmpty()) {
-            Node current = queue.poll();
-            if (current.left != null) {
-                current.left.code = current.code + "0";
-                queue.add(current.left);
-            }
-            if (current.right != null) {
-                current.right.code = current.code + "1";
-                queue.add(current.right);
-            }
-        }
-    }
-
     public void swapNodes(Node node1, Node node2) {
         Node parent1 = node1.parent;
         Node parent2 = node2.parent;
@@ -135,6 +135,10 @@ public class HuffmanTree {
         return nodes.get(symbol);
     }
 
+    public Node getNYT(){
+        return nodes.get('\0');
+    }
+
     public Node getNodebyCode(String code) {
         Node current = root;
         for (char bit : code.toCharArray()) {
@@ -146,5 +150,17 @@ public class HuffmanTree {
                 current = current.right; // 1 → go right
         }
         return current;
+    }
+
+    public void updateTree(Node node) {
+        while (node != null) {
+            Node swapNode = checkSwap(node);
+            if (swapNode != null)
+                swapNodes(node, swapNode);
+            node.count++;
+            node = node.parent;
+        }
+
+        updateNodesCodes();
     }
 }
