@@ -12,8 +12,11 @@
  *         AdaptiveHuffman --visualize
  */
 
+import javafx.animation.FadeTransition;
 import javafx.animation.ParallelTransition;
 import javafx.animation.PauseTransition;
+import javafx.animation.ScaleTransition;
+import javafx.animation.SequentialTransition;
 import javafx.animation.TranslateTransition;
 import javafx.application.Application;
 import javafx.geometry.Insets;
@@ -22,6 +25,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
@@ -55,6 +59,7 @@ public class HuffmanTreeVisualizer extends Application {
     private static final Color C_NYT      = Color.web("#F97316"); // orange  - NYT node
     private static final Color C_SYMBOL   = Color.web("#3B82F6"); // blue    - symbol leaf
     private static final Color C_INTERNAL = Color.web("#475569"); // slate   - internal node
+    private static final Color C_ROOT     = Color.web("#FBBF24"); // gold    - root node  ← NEW
     private static final Color C_SWAP_A   = Color.web("#EF4444"); // red     - swap source
     private static final Color C_SWAP_B   = Color.web("#A855F7"); // purple  - swap target
     private static final Color C_EDGE     = Color.web("#475569");
@@ -66,7 +71,6 @@ public class HuffmanTreeVisualizer extends Application {
     private static final Color C_BG       = Color.web("#0F172A");
 
     // ── Application state ─────────────────────────────────────────────────────
-    // Set by the static launch(String) entry point before JavaFX starts
     private static String staticInput = "ABCCCAAAA";
 
     private String  inputText;
@@ -79,6 +83,13 @@ public class HuffmanTreeVisualizer extends Application {
     private Node pendingSwapA = null;
     private Node pendingSwapB = null;
 
+    // NYT split: the old-NYT node (before insert) for split animation
+    private boolean pendingNytSplit = false;
+    private Node    splitNytNode    = null;   // the node that WAS the NYT before insert
+
+    // Auto-play speed (ms between steps). Controlled by slider.
+    private double autoPlayDelayMs = 800;
+
     // ── UI references ─────────────────────────────────────────────────────────
     private Pane      treePane;
     private Label     streamLabel;
@@ -88,6 +99,7 @@ public class HuffmanTreeVisualizer extends Application {
     private Button    nextBtn;
     private Button    autoBtn;
     private TextField inputField;
+    private Slider    speedSlider;
 
     // Per-render maps rebuilt on every redrawTree() call
     private final Map<Node, Circle>   circleMap = new HashMap<>();
@@ -115,17 +127,48 @@ public class HuffmanTreeVisualizer extends Application {
         treePane.setPrefSize(1100, 520);
 
         ScrollPane scroll = new ScrollPane(treePane);
-        scroll.setStyle("-fx-background-color: #0F172A; -fx-border-color: transparent;");
+        // Fix white background: set BOTH the scroll pane style AND the viewport fill
+        scroll.setStyle(
+                "-fx-background-color: #0F172A;"
+                + "-fx-background: #0F172A;"
+                + "-fx-border-color: transparent;"
+                + "-fx-control-inner-background: #0F172A;");
         scroll.setPannable(true);
         scroll.setFitToHeight(false);
         scroll.setFitToWidth(false);
+
+        // Force viewport background via scene CSS after scene is built
+        scroll.viewportBoundsProperty().addListener((obs, o, n) -> {
+            if (scroll.lookup(".viewport") != null)
+                scroll.lookup(".viewport").setStyle("-fx-background-color: #0F172A;");
+        });
+
         root.setCenter(scroll);
+
+        Scene scene = new Scene(root, 1160, 740, C_BG);
+        // Apply global dark viewport CSS so the ScrollPane viewport is always dark
+        scene.getStylesheets().add(
+            "data:text/css,.scroll-pane > .viewport { -fx-background-color: #0F172A; }"
+                + ".scroll-pane { -fx-background-color: #0F172A; -fx-background: #0F172A; }"
+                + ".scroll-bar:horizontal .track,.scroll-bar:vertical .track {"
+                + "  -fx-background-color:#1E293B; }"
+                + ".scroll-bar:horizontal .thumb,.scroll-bar:vertical .thumb {"
+                + "  -fx-background-color:#334155;-fx-background-radius:4; }"
+                + ".scroll-bar .increment-button,.scroll-bar .decrement-button {"
+                + "  -fx-background-color:#1E293B; }"
+        );
 
         redrawTree(null, null);
 
-        stage.setScene(new Scene(root, 1160, 740, C_BG));
+        stage.setScene(scene);
         stage.setTitle("Adaptive Huffman — Visualizer");
         stage.show();
+
+        // Force viewport colour once shown
+        scroll.applyCss();
+        scroll.layout();
+        if (scroll.lookup(".viewport") != null)
+            scroll.lookup(".viewport").setStyle("-fx-background-color: #0F172A;");
     }
 
     // ── Panel builders ────────────────────────────────────────────────────────
@@ -182,12 +225,34 @@ public class HuffmanTreeVisualizer extends Application {
         Button resetBtn = mkBtn("↺  Reset", "#334155", "#F8FAFC");
         resetBtn.setOnAction(e -> loadNewInput());
 
-        HBox controls = mkHBox(10, nextBtn, autoBtn, resetBtn);
+        // ── Speed slider ───────────────────────────────────────────────────
+        Label speedLbl = mkLabel("Speed:", 11, FontWeight.NORMAL, C_DIM);
+        speedSlider = new Slider(100, 2000, autoPlayDelayMs);
+        speedSlider.setShowTickMarks(false);
+        speedSlider.setShowTickLabels(false);
+        speedSlider.setPrefWidth(130);
+        speedSlider.setStyle(
+                "-fx-control-inner-background:#0F172A;"
+                + "-fx-accent:#38BDF8;");
+        // Invert: left = fast (low delay), right = slow (high delay)
+        // Display label as "Fast" / "Slow"
+        Label fasterLbl = mkLabel("Fast", 10, FontWeight.NORMAL, C_DIM);
+        Label slowerLbl = mkLabel("Slow", 10, FontWeight.NORMAL, C_DIM);
+        speedSlider.valueProperty().addListener((obs, oldV, newV) ->
+                autoPlayDelayMs = newV.doubleValue());
+        // Invert slider visually: left = fast
+        speedSlider.setRotate(180); // flip so left is fast (small delay)
 
+        HBox speedRow = mkHBox(6, speedLbl, fasterLbl, speedSlider, slowerLbl);
+
+        HBox controls = mkHBox(10, nextBtn, autoBtn, resetBtn, speedRow);
+
+        // Legend — add Root entry
         HBox legend = mkHBox(16,
                 legendDot(C_NYT,      "NYT"),
                 legendDot(C_SYMBOL,   "Symbol leaf"),
                 legendDot(C_INTERNAL, "Internal"),
+                legendDot(C_ROOT,     "Root"),
                 legendDot(C_SWAP_A,   "Swap A"),
                 legendDot(C_SWAP_B,   "Swap B"));
 
@@ -211,12 +276,14 @@ public class HuffmanTreeVisualizer extends Application {
                 return;
             }
         }
-        inputText    = txt;
-        charIndex    = 0;
-        encoder      = new Encoder();
-        pendingSwapA = null;
-        pendingSwapB = null;
-        autoPlay     = false;
+        inputText       = txt;
+        charIndex       = 0;
+        encoder         = new Encoder();
+        pendingSwapA    = null;
+        pendingSwapB    = null;
+        pendingNytSplit = false;
+        splitNytNode    = null;
+        autoPlay        = false;
         autoBtn.setText("⏩  Auto Play");
         nextBtn.setDisable(false);
         streamLabel.setText("");
@@ -231,19 +298,21 @@ public class HuffmanTreeVisualizer extends Application {
 
         char ch = inputText.charAt(charIndex++);
 
-        // ── Detect swap BEFORE encode() mutates the tree ──────────────────────
-        //
-        // For an EXISTING symbol: the symbol node itself is what checkSwap tests.
-        //   We call checkSwap(symbolNode) right now — it reflects the pre-encode state.
-        //
-        // For a NEW symbol: no node exists yet, so we cannot pre-detect a swap.
-        //   The swap (if any) will fire during updateTree() inside encode().
-        //   We accept that new-symbol steps won't show a swap animation;
-        //   the tree still redraws correctly in its post-encode state.
-        //
-        pendingSwapA = null;
-        pendingSwapB = null;
-        if (encoder.tree.isExist(ch)) {
+        // ── Decide what kind of step this is ─────────────────────────────────
+        pendingSwapA    = null;
+        pendingSwapB    = null;
+        pendingNytSplit = false;
+        splitNytNode    = null;
+
+        boolean isNew = !encoder.tree.isExist(ch);
+
+        if (isNew) {
+            // New symbol: the NYT will split → animate that
+            pendingNytSplit = true;
+            splitNytNode    = encoder.tree.getNYT();  // capture BEFORE insert
+        } else {
+            // Existing symbol: detect swap before encode() mutates the tree
+            // checkSwap may return either a symbol node OR an internal node
             Node sym  = encoder.tree.getNodebySymbol(ch);
             Node cand = encoder.tree.checkSwap(sym);
             if (cand != null) {
@@ -276,36 +345,40 @@ public class HuffmanTreeVisualizer extends Application {
             statusLabel.setText("✓ Done. All characters encoded.");
         }
 
-        // ── Animate or just redraw ─────────────────────────────────────────────
+        // ── Choose animation ──────────────────────────────────────────────────
         if (pendingSwapA != null) {
             animateSwap(pendingSwapA, pendingSwapB);
+        } else if (pendingNytSplit && splitNytNode != null) {
+            animateNytSplit(splitNytNode);
         } else {
             redrawTree(null, null);
             scheduleNextAutoStep();
         }
     }
 
-    // ── Swap animation ────────────────────────────────────────────────────────
+    // ── Swap animation  (works for ANY two nodes: symbol↔symbol, symbol↔internal) ──
 
     /**
-     * Visually swap the two circles from their old positions (stored in posMap
-     * from the LAST redraw, i.e. before encode ran), then do a clean redraw.
+     * Visually slides the two circles from their OLD positions (captured before
+     * encode() ran) to each other's position, then commits a clean redraw.
      */
     private void animateSwap(Node a, Node b) {
         double[] pA = posMap.get(a);
         double[] pB = posMap.get(b);
 
         if (pA == null || pB == null) {
-            // Positions unknown (first step edge case) — skip animation
             redrawTree(a, b);
             scheduleNextAutoStep();
             return;
         }
 
+        String typeA = a.isNYT ? "NYT" : (a.isLeaf() ? "symbol '" + a.symbol + "'" : "internal #" + a.nodeNumber);
+        String typeB = b.isNYT ? "NYT" : (b.isLeaf() ? "symbol '" + b.symbol + "'" : "internal #" + b.nodeNumber);
+
         animating = true;
         nextBtn.setDisable(true);
-        statusLabel.setText("↔  Swapping node #" + a.nodeNumber
-                + "  with  node #" + b.nodeNumber);
+        statusLabel.setText("↔  Swapping " + typeA + " (#" + a.nodeNumber
+                + ")  ↔  " + typeB + " (#" + b.nodeNumber + ")");
 
         Circle cA = circleMap.get(a);
         Circle cB = circleMap.get(b);
@@ -337,11 +410,10 @@ public class HuffmanTreeVisualizer extends Application {
                     anims.toArray(new javafx.animation.Animation[0]));
 
             pt.setOnFinished(done -> {
-                // Show final state with swap pair highlighted for 500ms
                 redrawTree(a, b);
                 PauseTransition hold = new PauseTransition(Duration.millis(500));
                 hold.setOnFinished(h -> {
-                    redrawTree(null, null); // clean final state
+                    redrawTree(null, null);
                     finishAnim();
                 });
                 hold.play();
@@ -350,6 +422,100 @@ public class HuffmanTreeVisualizer extends Application {
         });
         pause.play();
     }
+
+    // ── NYT-split animation ────────────────────────────────────────────────────
+
+    /**
+     * Animates the NYT node "splitting" into new-NYT (left) + new symbol (right).
+     * Strategy:
+     *   1. Flash the old NYT orange-bright for 250 ms.
+     *   2. Redraw the post-insert tree, but with the two newly born children
+     *      starting at scale 0 and fading/scaling in over ANIM_MS ms.
+     */
+    private void animateNytSplit(Node oldNyt) {
+        // The old NYT position (before redraw)
+        double[] pOld = posMap.get(oldNyt);
+
+        animating = true;
+        nextBtn.setDisable(true);
+        statusLabel.setText("✦  NYT splits → new NYT  +  new symbol node");
+
+        // Phase 1: flash the current NYT node bright
+        Circle cNYT = circleMap.get(oldNyt);
+        if (cNYT != null) {
+            ScaleTransition pulse = new ScaleTransition(Duration.millis(200), cNYT);
+            pulse.setToX(1.4); pulse.setToY(1.4);
+            ScaleTransition shrink = new ScaleTransition(Duration.millis(150), cNYT);
+            shrink.setToX(1.0); shrink.setToY(1.0);
+            SequentialTransition flash = new SequentialTransition(pulse, shrink);
+            flash.setOnFinished(ev -> doNytSplitPhase2(oldNyt, pOld));
+            flash.play();
+        } else {
+            doNytSplitPhase2(oldNyt, pOld);
+        }
+    }
+
+    private void doNytSplitPhase2(Node oldNyt, double[] pOld) {
+        // After insert(), oldNyt is now an internal node.
+        // Its children are: left = new NYT, right = new symbol node.
+        Node newNyt = oldNyt.left;
+        Node newSym = oldNyt.right;
+
+        // Redraw the tree in post-insert state
+        redrawTree(null, null);
+
+        // Now animate the two new children fading in from the parent's position
+        Circle cNewNyt = (newNyt != null) ? circleMap.get(newNyt) : null;
+        Circle cNewSym = (newSym != null) ? circleMap.get(newSym) : null;
+
+        if (pOld == null || (cNewNyt == null && cNewSym == null)) {
+            finishAnim();
+            return;
+        }
+
+        double[] pNN  = (newNyt != null) ? posMap.get(newNyt) : null;
+        double[] pNSy = (newSym != null) ? posMap.get(newSym) : null;
+
+        List<javafx.animation.Animation> anims = new ArrayList<>();
+
+        // Start both children at scale 0 at the parent position, then grow + translate
+        for (int i = 0; i < 2; i++) {
+            Circle c = (i == 0) ? cNewNyt : cNewSym;
+            double[] pTarget = (i == 0) ? pNN : pNSy;
+            if (c == null || pTarget == null) continue;
+
+            // Begin tiny and at the old NYT position
+            c.setScaleX(0.1); c.setScaleY(0.1);
+            c.setOpacity(0);
+            // Translate from pOld → pTarget
+            double dx = pOld[0] - pTarget[0];
+            double dy = pOld[1] - pTarget[1];
+            c.setTranslateX(dx); c.setTranslateY(dy);
+
+            TranslateTransition tt = new TranslateTransition(Duration.millis(ANIM_MS), c);
+            tt.setToX(0); tt.setToY(0);
+
+            ScaleTransition st = new ScaleTransition(Duration.millis(ANIM_MS), c);
+            st.setToX(1.0); st.setToY(1.0);
+
+            FadeTransition ft = new FadeTransition(Duration.millis(ANIM_MS), c);
+            ft.setToValue(1.0);
+
+            anims.add(new ParallelTransition(c, tt, st, ft));
+        }
+
+        if (anims.isEmpty()) { finishAnim(); return; }
+
+        ParallelTransition allIn = new ParallelTransition(
+                anims.toArray(new javafx.animation.Animation[0]));
+        allIn.setOnFinished(done -> {
+            redrawTree(null, null); // clean final
+            finishAnim();
+        });
+        allIn.play();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
 
     private void finishAnim() {
         animating = false;
@@ -360,7 +526,7 @@ public class HuffmanTreeVisualizer extends Application {
 
     private void scheduleNextAutoStep() {
         if (!autoPlay || charIndex >= inputText.length()) return;
-        PauseTransition delay = new PauseTransition(Duration.millis(800));
+        PauseTransition delay = new PauseTransition(Duration.millis(autoPlayDelayMs));
         delay.setOnFinished(e -> {
             if (autoPlay && !animating && charIndex < inputText.length())
                 stepForward();
@@ -421,9 +587,8 @@ public class HuffmanTreeVisualizer extends Application {
 
         assignPositions(root, 0, 50, pw - 50);
 
-        // Edges drawn first so nodes appear above them
         drawEdges(root, swapA, swapB);
-        drawNodes(root, swapA, swapB);
+        drawNodes(root, swapA, swapB, root);
     }
 
     private void drawEdges(Node n, Node swapA, Node swapB) {
@@ -457,18 +622,21 @@ public class HuffmanTreeVisualizer extends Application {
         }
     }
 
-    private void drawNodes(Node n, Node swapA, Node swapB) {
+    private void drawNodes(Node n, Node swapA, Node swapB, Node rootNode) {
         if (n == null) return;
         double[] p = posMap.get(n);
         if (p == null) return;
         double x = p[0], y = p[1];
 
+        boolean isRoot = (n == rootNode);
+
         Color fill;
-        if      (n == swapA) fill = C_SWAP_A;
-        else if (n == swapB) fill = C_SWAP_B;
-        else if (n.isNYT)    fill = C_NYT;
-        else if (n.isLeaf()) fill = C_SYMBOL;
-        else                 fill = C_INTERNAL;
+        if      (n == swapA)   fill = C_SWAP_A;
+        else if (n == swapB)   fill = C_SWAP_B;
+        else if (n.isNYT)      fill = C_NYT;
+        else if (isRoot)       fill = C_ROOT;       // root gets gold BEFORE leaf/internal check
+        else if (n.isLeaf())   fill = C_SYMBOL;
+        else                   fill = C_INTERNAL;
 
         // Soft glow ring
         Circle glow = new Circle(x, y, NODE_RADIUS + 4,
@@ -478,9 +646,19 @@ public class HuffmanTreeVisualizer extends Application {
         // Main circle
         Circle circle = new Circle(x, y, NODE_RADIUS, fill);
         circle.setStroke(fill.brighter().brighter());
-        circle.setStrokeWidth(1.4);
+        circle.setStrokeWidth(isRoot ? 2.4 : 1.4);
         circleMap.put(n, circle);
         treePane.getChildren().add(circle);
+
+        // Root crown indicator (small ★ above the root)
+        if (isRoot) {
+            Text crown = new Text("★");
+            crown.setFont(Font.font("Monospace", FontWeight.BOLD, 11));
+            crown.setFill(C_ROOT);
+            crown.setX(x - crown.getLayoutBounds().getWidth() / 2.0);
+            crown.setY(y - NODE_RADIUS - 6);
+            treePane.getChildren().add(crown);
+        }
 
         // Node-number badge (tiny, above-right)
         Text num = new Text(x + 15, y - 15, "#" + n.nodeNumber);
@@ -513,16 +691,17 @@ public class HuffmanTreeVisualizer extends Application {
                 + "Code    : %s%n"
                 + "Count   : %d%n"
                 + "Node #  : %d%n"
-                + "IsNYT   : %b",
+                + "IsNYT   : %b%n"
+                + "IsRoot  : %b",
                 n.isNYT ? "NYT"
                         : (n.isLeaf() ? String.valueOf(n.symbol) : "(internal)"),
                 n.code.isEmpty() ? "(root)" : n.code,
-                n.count, n.nodeNumber, n.isNYT));
+                n.count, n.nodeNumber, n.isNYT, isRoot));
         tip.setStyle("-fx-font-family: Monospace; -fx-font-size: 12;");
         Tooltip.install(circle, tip);
 
-        drawNodes(n.left,  swapA, swapB);
-        drawNodes(n.right, swapA, swapB);
+        drawNodes(n.left,  swapA, swapB, rootNode);
+        drawNodes(n.right, swapA, swapB, rootNode);
     }
 
     private int treeDepth(Node n) {
