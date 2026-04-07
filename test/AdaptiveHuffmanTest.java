@@ -12,6 +12,8 @@ public class AdaptiveHuffmanTest {
         failures += runTest("repeat same symbol", AdaptiveHuffmanTest::testRepeatSymbol);
         failures += runTest("uppercase and lowercase distinct", AdaptiveHuffmanTest::testUpperLowerDistinct);
         failures += runTest("multiple new symbols", AdaptiveHuffmanTest::testMultipleNewSymbols);
+        failures += runTest("Expected Lecture example encoding", AdaptiveHuffmanTest::testLectureExample);
+        failures += runTest("Expected Lab example encoding", AdaptiveHuffmanTest::testLabExample);
 
         if (failures == 0) {
             System.out.println("All encoder tests passed.");
@@ -59,6 +61,24 @@ public class AdaptiveHuffmanTest {
         encoder.encode('B');
         assertEquals("Expected multiple new symbols to encode in sequence",
             "000000000000100011100", encoder.getEncodedString());
+    }
+
+    private static void testLectureExample() {
+        Encoder encoder = new Encoder();
+        String plaintext = "ABCCCAAAA";
+        for (char i : plaintext.toCharArray())
+            encoder.encode(i);
+        assertEquals("Expected Lecture example encoding",
+            "011011001110000011101101000101110", encoder.getEncodedString());
+    }
+
+    private static void testLabExample() {
+        Encoder encoder = new Encoder();
+        String plaintext = "aacbdad";
+        for (char i : plaintext.toCharArray())
+            encoder.encode(i);
+        assertEquals("Expected Lab example encoding",
+            "000001100000110000001000000010001101", encoder.getEncodedString());
     }
 
     private static void assertEquals(String message, String expected, String actual) {

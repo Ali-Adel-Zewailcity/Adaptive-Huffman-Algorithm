@@ -29,7 +29,7 @@ public class HuffmanTree {
         newNyt.setNYT(nyt.nodeNumber - 2, nyt);
 
         Node symbolNode = new Node();
-        symbolNode.setSymbolNode(symbol, nyt.nodeNumber--, nyt);
+        symbolNode.setSymbolNode(symbol, nyt.nodeNumber-1, nyt);
         nyt.left = newNyt;
         nyt.right = symbolNode;
         nyt.isNYT = false;
@@ -115,18 +115,29 @@ public class HuffmanTree {
         if (parent1 == null || parent2 == null)
             return;
 
-        if (parent1.left == node1)
-            parent1.left = node2;
-        else
-            parent1.right = node2;
+        if (parent1 == parent2) {
+            if (parent1.left == node1 && parent1.right == node2) {
+                parent1.left = node2;
+                parent1.right = node1;
+            } else if (parent1.left == node2 && parent1.right == node1) {
+                parent1.left = node1;
+                parent1.right = node2;
+            }
+        } else {
 
-        if (parent2.left == node2)
-            parent2.left = node1;
-        else
-            parent2.right = node1;
+            if (parent1.left == node1)
+                parent1.left = node2;
+            else
+                parent1.right = node2;
 
-        node1.parent = parent2;
-        node2.parent = parent1;
+            if (parent2.left == node2)
+                parent2.left = node1;
+            else
+                parent2.right = node1;
+
+            node1.parent = parent2;
+            node2.parent = parent1;
+        }
 
         updateNodesNumbers();
     }
