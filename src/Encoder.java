@@ -17,13 +17,13 @@ public class Encoder {
             Node nyt = tree.getNYT();
             encodedString += nyt.code + getShortCode(symbol);
             tree.insert(symbol);
-            System.out.println(encodedString);
+            // System.out.println(encodedString);
             return;
         }
 
         Node symbol_node = tree.getNodebySymbol(symbol);
         encodedString += symbol_node.code;
-        System.out.println(encodedString);
+        // System.out.println(encodedString);
         tree.updateTree(symbol_node);
     }
 

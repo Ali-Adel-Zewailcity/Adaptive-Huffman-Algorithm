@@ -14,11 +14,17 @@ public class AdaptiveHuffmanTest {
         failures += runTest("multiple new symbols", AdaptiveHuffmanTest::testMultipleNewSymbols);
         failures += runTest("Expected Lecture example encoding", AdaptiveHuffmanTest::testLectureExample);
         failures += runTest("Expected Lab example encoding", AdaptiveHuffmanTest::testLabExample);
+        failures += runTest("decoder single lowercase", AdaptiveHuffmanTest::testDecoderSingleLowercase);
+        failures += runTest("decoder repeat symbol", AdaptiveHuffmanTest::testDecoderRepeatSymbol);
+        failures += runTest("decoder upper/lower distinct", AdaptiveHuffmanTest::testDecoderUpperLowerDistinct);
+        failures += runTest("decoder multiple new symbols", AdaptiveHuffmanTest::testDecoderMultipleNewSymbols);
+        failures += runTest("decoder lecture example", AdaptiveHuffmanTest::testDecoderLectureExample);
+        failures += runTest("decoder lab example", AdaptiveHuffmanTest::testDecoderLabExample);
 
         if (failures == 0) {
-            System.out.println("All encoder tests passed.");
+            System.out.println("All Huffman tests passed.");
         } else {
-            System.err.println(failures + " encoder test(s) failed.");
+            System.err.println(failures + " Huffman test(s) failed.");
             System.exit(1);
         }
     }
@@ -79,6 +85,62 @@ public class AdaptiveHuffmanTest {
             encoder.encode(i);
         assertEquals("Expected Lab example encoding",
             "000001100000110000001000000010001101", encoder.getEncodedString());
+    }
+
+    private static void testDecoderSingleLowercase() {
+        Encoder encoder = new Encoder();
+        encoder.encode('a');
+        Decoder decoder = new Decoder();
+        decoder.decode(encoder.getEncodedString());
+        assertEquals("Expected decoder to restore single lowercase symbol", "a", decoder.getDecodedString());
+    }
+
+    private static void testDecoderRepeatSymbol() {
+        Encoder encoder = new Encoder();
+        encoder.encode('a');
+        encoder.encode('a');
+        Decoder decoder = new Decoder();
+        decoder.decode(encoder.getEncodedString());
+        assertEquals("Expected decoder to restore repeated symbol sequence", "aa", decoder.getDecodedString());
+    }
+
+    private static void testDecoderUpperLowerDistinct() {
+        Encoder encoder = new Encoder();
+        encoder.encode('a');
+        encoder.encode('A');
+        Decoder decoder = new Decoder();
+        decoder.decode(encoder.getEncodedString());
+        assertEquals("Expected decoder to restore upper/lower distinct symbols", "aA", decoder.getDecodedString());
+    }
+
+    private static void testDecoderMultipleNewSymbols() {
+        Encoder encoder = new Encoder();
+        encoder.encode(' ');
+        encoder.encode('a');
+        encoder.encode('B');
+        Decoder decoder = new Decoder();
+        decoder.decode(encoder.getEncodedString());
+        assertEquals("Expected decoder to restore multiple new symbols", " aB", decoder.getDecodedString());
+    }
+
+    private static void testDecoderLectureExample() {
+        Encoder encoder = new Encoder();
+        String plaintext = "ABCCCAAAA";
+        for (char i : plaintext.toCharArray())
+            encoder.encode(i);
+        Decoder decoder = new Decoder();
+        decoder.decode(encoder.getEncodedString());
+        assertEquals("Expected decoder to restore lecture example text", plaintext, decoder.getDecodedString());
+    }
+
+    private static void testDecoderLabExample() {
+        Encoder encoder = new Encoder();
+        String plaintext = "aacbdad";
+        for (char i : plaintext.toCharArray())
+            encoder.encode(i);
+        Decoder decoder = new Decoder();
+        decoder.decode(encoder.getEncodedString());
+        assertEquals("Expected decoder to restore lab example text", plaintext, decoder.getDecodedString());
     }
 
     private static void assertEquals(String message, String expected, String actual) {
