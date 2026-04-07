@@ -40,7 +40,7 @@ public class HuffmanTree {
         newNyt.code = nyt.code + "0";
         symbolNode.code = nyt.code + "1";
 
-        updateTree(nyt);
+        updateTree(nyt.parent);
     }
 
     private void updateNodesNumbers() {
